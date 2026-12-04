@@ -1,0 +1,417 @@
+#:import Window kivy.core.window.Window
+
+<Label>:
+    color: 0.88, 0.92, 0.98, 1
+
+<Button>:
+    background_normal: ""
+    background_color: 0.12, 0.42, 0.82, 1
+    color: 1, 1, 1, 1
+
+<TextInput, Spinner>:
+    background_normal: ""
+    background_color: 0.10, 0.14, 0.20, 1
+    foreground_color: 0.95, 0.97, 1, 1
+    cursor_color: 0.35, 0.75, 1, 1
+
+<Screen>:
+    canvas.before:
+        Color:
+            rgba: 0.035, 0.055, 0.085, 1
+        Rectangle:
+            pos: self.pos
+            size: self.size
+
+ScreenManager:
+    DashboardScreen:
+        name: "dashboard"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 18
+            spacing: 12
+            Label:
+                text: "[b]QA Mobilester[/b]\nRecord once. Test everywhere."
+                markup: True
+                font_size: "26sp"
+                halign: "left"
+                size_hint_y: None
+                height: 92
+            BoxLayout:
+                size_hint_y: None
+                height: 48
+                spacing: 10
+                Button:
+                    text: "New project"
+                    on_release: app.root.get_screen("dashboard").create_dialog()
+                Button:
+                    text: "Import"
+                    on_release: app.root.get_screen("dashboard").import_dialog()
+                Button:
+                    text: "Host bridge"
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("bridge")
+            Label:
+                id: errors
+                text: ""
+                color: 1, 0.55, 0.45, 1
+                size_hint_y: None
+                height: self.texture_size[1]
+            ScrollView:
+                GridLayout:
+                    id: projects
+                    cols: 1
+                    spacing: 12
+                    size_hint_y: None
+                    height: self.minimum_height
+
+    ProjectScreen:
+        name: "project"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 12
+            spacing: 8
+            BoxLayout:
+                size_hint_y: None
+                height: 52
+                Button:
+                    text: "Back"
+                    size_hint_x: 0.22
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("dashboard")
+                Label:
+                    id: title
+                    text: "Project"
+                    font_size: "22sp"
+                    bold: True
+            Label:
+                id: subtitle
+                size_hint_y: None
+                height: 32
+            GridLayout:
+                cols: 3
+                size_hint_y: None
+                height: 46
+                spacing: 8
+                Button:
+                    text: "Record"
+                    on_release: app.go("recorder")
+                Button:
+                    text: "Replay"
+                    on_release: app.go("replay")
+                Button:
+                    text: "Export"
+                    on_release: app.go("export")
+            BoxLayout:
+                size_hint_y: None
+                height: 44
+                spacing: 8
+                Button:
+                    text: "Add step"
+                    background_color: 0.12, 0.55, 0.40, 1
+                    on_release: app.edit_step()
+                Button:
+                    text: "Backup"
+                    on_release: app.root.get_screen("project").backup_project()
+                Button:
+                    text: "Pair device"
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("bridge")
+            ScrollView:
+                GridLayout:
+                    id: steps
+                    cols: 1
+                    spacing: 12
+                    size_hint_y: None
+                    height: self.minimum_height
+
+    StepEditorScreen:
+        name: "editor"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 14
+            spacing: 8
+            BoxLayout:
+                size_hint_y: None
+                height: 48
+                Button:
+                    text: "Cancel"
+                    size_hint_x: 0.25
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("recorder" if app.record_mode else "project")
+                Label:
+                    id: heading
+                    text: "Edit step"
+                    bold: True
+            ScrollView:
+                GridLayout:
+                    cols: 1
+                    spacing: 8
+                    size_hint_y: None
+                    height: self.minimum_height
+                    Spinner:
+                        id: action
+                        text: "tap"
+                        values: ["tap", "enterText", "scroll", "swipe", "back", "wait", "assert", "launch"]
+                        size_hint_y: None
+                        height: 46
+                    Spinner:
+                        id: locator_strategy
+                        text: "accessibilityId"
+                        values: ["accessibilityId", "resourceId", "semanticId", "roleText", "xpath", "coordinates"]
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: locator_value
+                        hint_text: "Element identifier, text, XPath, or x,y"
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: fallback
+                        hint_text: "Fallback XPath (optional)"
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: value
+                        hint_text: "Text value or launch app ID"
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+                    BoxLayout:
+                        size_hint_y: None
+                        height: 46
+                        spacing: 8
+                        CheckBox:
+                            id: secret
+                            size_hint_x: 0.15
+                        Label:
+                            text: "Use a secret reference; never save plaintext"
+                        TextInput:
+                            id: secret_ref
+                            hint_text: "PASSWORD"
+                            multiline: False
+                    Spinner:
+                        id: direction
+                        text: "up"
+                        values: ["up", "down", "left", "right"]
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: duration
+                        hint_text: "Duration / wait (milliseconds)"
+                        input_filter: "int"
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+                    Spinner:
+                        id: assertion
+                        text: "visible"
+                        values: ["visible", "text", "enabled", "selected"]
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: expected
+                        hint_text: "Expected assertion text"
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+                    TextInput:
+                        id: mask
+                        hint_text: "Sensitive screenshot regions: x,y,width,height;..."
+                        multiline: False
+                        size_hint_y: None
+                        height: 46
+            Button:
+                id: save
+                text: "Save step"
+                size_hint_y: None
+                height: 50
+                on_release: app.root.get_screen("editor").save_step()
+
+    BridgeScreen:
+        name: "bridge"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 18
+            spacing: 10
+            BoxLayout:
+                size_hint_y: None
+                height: 48
+                Button:
+                    text: "Back"
+                    size_hint_x: 0.25
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("project" if app.current_project else "dashboard")
+                Label:
+                    text: "Secure host bridge"
+                    bold: True
+            TextInput:
+                id: url
+                hint_text: "Bridge URL, e.g. http://192.168.1.10:8765"
+                multiline: False
+                size_hint_y: None
+                height: 48
+            TextInput:
+                id: token
+                hint_text: "Pairing token"
+                password: True
+                multiline: False
+                size_hint_y: None
+                height: 48
+            TextInput:
+                id: appium_url
+                hint_text: "Appium URL on the host"
+                multiline: False
+                size_hint_y: None
+                height: 48
+            Button:
+                text: "Pair and create Appium session"
+                size_hint_y: None
+                height: 50
+                on_release: app.root.get_screen("bridge").connect()
+            Label:
+                id: bridge_status
+                text: ""
+                halign: "left"
+                valign: "top"
+                on_width: self.text_size = (self.width, None)
+            Label:
+                text: "The bridge listens on loopback by default. For a phone, start it explicitly with --host 0.0.0.0 on a trusted network. Android needs adb/UIAutomator2; iOS needs macOS/Xcode/XCUITest."
+                size_hint_y: None
+                height: 150
+                halign: "left"
+                on_width: self.text_size = (self.width, None)
+
+    RecorderScreen:
+        name: "recorder"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 18
+            spacing: 12
+            BoxLayout:
+                size_hint_y: None
+                height: 50
+                Button:
+                    text: "Back"
+                    size_hint_x: 0.25
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("project")
+                Label:
+                    id: project
+                    text: "Recording"
+                    bold: True
+            Label:
+                text: "Build a recording by executing semantic actions on the target through Appium. A successful action is saved immediately with its screenshot. This avoids fragile coordinate-only capture and respects iOS automation restrictions."
+                size_hint_y: None
+                height: 160
+                halign: "left"
+                on_width: self.text_size = (self.width, None)
+            Button:
+                text: "New captured action"
+                size_hint_y: None
+                height: 52
+                on_release: app.edit_step(record=True)
+            Button:
+                text: "Pair / reconnect device"
+                size_hint_y: None
+                height: 48
+                background_color: 0.14, 0.23, 0.34, 1
+                on_release: app.go("bridge")
+            Label:
+                id: recorder_status
+                text: ""
+                halign: "left"
+                valign: "top"
+                on_width: self.text_size = (self.width, None)
+
+    ReplayScreen:
+        name: "replay"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 16
+            spacing: 10
+            BoxLayout:
+                size_hint_y: None
+                height: 48
+                Button:
+                    text: "Back"
+                    size_hint_x: 0.25
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("project")
+                Label:
+                    text: "Replay diagnostics"
+                    bold: True
+            GridLayout:
+                id: secrets
+                cols: 1
+                spacing: 8
+                size_hint_y: None
+                height: self.minimum_height
+            Button:
+                text: "Start replay"
+                size_hint_y: None
+                height: 50
+                on_release: app.root.get_screen("replay").start()
+            Label:
+                id: replay_status
+                size_hint_y: None
+                height: 60
+            ScrollView:
+                GridLayout:
+                    id: results
+                    cols: 1
+                    spacing: 8
+                    size_hint_y: None
+                    height: self.minimum_height
+
+    ExportScreen:
+        name: "export"
+        BoxLayout:
+            orientation: "vertical"
+            padding: 14
+            spacing: 8
+            BoxLayout:
+                size_hint_y: None
+                height: 48
+                Button:
+                    text: "Back"
+                    size_hint_x: 0.25
+                    background_color: 0.14, 0.23, 0.34, 1
+                    on_release: app.go("project")
+                Label:
+                    text: "Runnable project export"
+                    bold: True
+            Spinner:
+                id: target
+                text: ""
+                size_hint_y: None
+                height: 46
+                on_text: app.root.get_screen("export").select_target() if self.text else None
+            Spinner:
+                id: file
+                text: ""
+                size_hint_y: None
+                height: 44
+                on_text: app.root.get_screen("export").show_file() if self.text else None
+            Label:
+                id: warnings
+                size_hint_y: None
+                height: 110
+                halign: "left"
+                on_width: self.text_size = (self.width, None)
+            ScrollView:
+                Label:
+                    id: preview
+                    text: ""
+                    size_hint_y: None
+                    height: self.texture_size[1] + 20
+                    text_size: self.width, None
+                    halign: "left"
+                    valign: "top"
+            Button:
+                text: "Export ZIP without screenshots"
+                size_hint_y: None
+                height: 50
+                background_color: 0.12, 0.55, 0.40, 1
+                on_release: app.root.get_screen("export").export()

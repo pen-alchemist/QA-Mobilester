@@ -1,0 +1,8 @@
+<resources>
+    <item name="login_button" type="id" />
+    <item name="username_input" type="id" />
+    <item name="password_input" type="id" />
+    <item name="form" type="id" />
+    <item name="status_label" type="id" />
+    <item name="submit_button" type="id" />
+</resources>

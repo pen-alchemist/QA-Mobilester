@@ -1,0 +1,177 @@
+{
+  "id": "project_ios_fixture",
+  "name": "Checkout regression",
+  "platform": "ios",
+  "application": {
+    "name": "QA Fixture",
+    "bundleId": "com.qamobilester.fixture"
+  },
+  "steps": [
+    {
+      "id": "step_launch",
+      "action": "launch",
+      "enabled": true,
+      "alternatives": [],
+      "value": "com.qamobilester.fixture",
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_login",
+      "action": "tap",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "login_button"
+      },
+      "alternatives": [
+        {
+          "strategy": "roleText",
+          "value": "Log in"
+        }
+      ],
+      "timeoutMs": 5000,
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_username",
+      "action": "enterText",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "username_input"
+      },
+      "alternatives": [],
+      "value": "{{USERNAME}}",
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_password",
+      "action": "enterText",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "password_input"
+      },
+      "alternatives": [],
+      "secretRef": "PASSWORD",
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_scroll",
+      "action": "scroll",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "form"
+      },
+      "alternatives": [],
+      "direction": "down",
+      "distance": 300,
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_swipe",
+      "action": "swipe",
+      "enabled": true,
+      "alternatives": [],
+      "direction": "left",
+      "durationMs": 400,
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_back",
+      "action": "back",
+      "enabled": true,
+      "alternatives": [],
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_wait",
+      "action": "wait",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "status_label"
+      },
+      "alternatives": [],
+      "timeoutMs": 7000,
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_visible",
+      "action": "assert",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "status_label"
+      },
+      "alternatives": [],
+      "assertion": {
+        "type": "visible"
+      },
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_text",
+      "action": "assert",
+      "enabled": true,
+      "locator": {
+        "strategy": "roleText",
+        "value": "Welcome"
+      },
+      "alternatives": [],
+      "assertion": {
+        "type": "text",
+        "expected": "Welcome"
+      },
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_enabled",
+      "action": "assert",
+      "enabled": true,
+      "locator": {
+        "strategy": "accessibilityId",
+        "value": "submit_button"
+      },
+      "alternatives": [],
+      "assertion": {
+        "type": "enabled",
+        "expected": true
+      },
+      "maskedRegions": [],
+      "metadata": {}
+    },
+    {
+      "id": "step_disabled",
+      "action": "tap",
+      "enabled": false,
+      "locator": {
+        "strategy": "coordinates",
+        "value": "10,20"
+      },
+      "alternatives": [],
+      "maskedRegions": [],
+      "metadata": {}
+    }
+  ],
+  "variables": {
+    "USERNAME": "qa@example.test"
+  },
+  "secretRefs": [
+    "PASSWORD"
+  ],
+  "schemaVersion": 1,
+  "createdAt": "2026-01-01T00:00:00+00:00",
+  "updatedAt": "2026-01-01T00:00:00+00:00"
+}

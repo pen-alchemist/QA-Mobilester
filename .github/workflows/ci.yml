@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    strategy:
+      matrix:
+        python: ['3.11', '3.13']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check .
+      - run: python -m pytest --cov=qa_mobilester --cov-report=term-missing --alluredir=allure-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results-python-${{ matrix.python }}
+          path: allure-results
+          if-no-files-found: error
+      - run: python -m build
+      - run: python scripts/update_golden.py
+      - run: git diff --exit-code -- tests/golden fixtures/recordings
+
+  mobile-ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: python -m pip install -e '.[mobile]'
+      - run: python scripts/smoke_mobile.py
+
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: python -m pip install -e '.[dev]' && python scripts/update_golden.py
+      - run: npm install && npx tsc --noEmit
+        working-directory: artifacts/appium-typescript
+      - run: node --check test-flow.js
+        working-directory: artifacts/appium-javascript
+      - run: node --check e2e/flow.js
+        working-directory: artifacts/detox-javascript
+      - run: npm install && npx tsc --noEmit
+        working-directory: artifacts/detox-typescript
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.23' }
+      - run: python -m pip install -e . && python scripts/update_golden.py
+      - run: go test -c
+        working-directory: artifacts/appium-go
+
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: python -m pip install -e . && python scripts/update_golden.py
+      - run: mvn test-compile
+        working-directory: artifacts/appium-java
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - run: python -m pip install -e . && python scripts/update_golden.py
+      - run: dotnet build
+        working-directory: artifacts/appium-csharp
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python -m pip install -e . && python scripts/update_golden.py
+      - run: gradle assembleDebug
+        working-directory: fixtures/android
+      - run: gradle assembleDebug assembleDebugAndroidTest
+        working-directory: artifacts/espresso-kotlin
+      - run: gradle assembleDebug assembleDebugAndroidTest
+        working-directory: artifacts/espresso-java
+
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: python -m pip install -e . && python scripts/update_golden.py
+      - run: xcrun swiftc -parse RecordedFlowTests.swift
+        working-directory: artifacts/xcuitest-swift
+      - run: brew install xcodegen && xcodegen generate && xcodebuild -project QAMobilesterFixture.xcodeproj -scheme QAMobilesterFixture -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: fixtures/ios

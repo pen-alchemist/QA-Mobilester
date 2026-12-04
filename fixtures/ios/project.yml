@@ -1,0 +1,14 @@
+name: QAMobilesterFixture
+options:
+  bundleIdPrefix: com.qamobilester
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  QAMobilesterFixture:
+    type: application
+    platform: iOS
+    sources: [QAMobilesterFixture]
+    info:
+      path: QAMobilesterFixture/Info.plist
+      properties:
+        UILaunchScreen: {}
