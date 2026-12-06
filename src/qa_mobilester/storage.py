@@ -71,7 +71,10 @@ class EncryptedProjectStore:
             raise ValueError("Unknown settings store")
         plaintext = json.dumps(data).encode("utf-8")
         nonce = os.urandom(12)
-        (self.root / f"{name}.qam").write_bytes(nonce + AESGCM(self.key).encrypt(nonce, plaintext, name.encode("ascii")))
+        destination = self.root / f"{name}.qam"
+        temporary = destination.with_suffix(".tmp")
+        temporary.write_bytes(nonce + AESGCM(self.key).encrypt(nonce, plaintext, name.encode("ascii")))
+        os.replace(temporary, destination)
 
     def load_secure_json(self, name: str) -> dict[str, str]:
         if name not in {"settings"}:

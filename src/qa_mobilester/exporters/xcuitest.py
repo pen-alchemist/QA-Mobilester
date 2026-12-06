@@ -45,9 +45,11 @@ def command(step: Step, index: int) -> list[str]:
         case "assert":
             assertion = step.assertion
             if assertion and assertion.type == "text":
-                return [*lines, f"XCTAssertEqual({target}.label, {json_string(str(assertion.expected or step.value or ''))})"]
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                return [*lines, f"XCTAssertEqual({target}.label, {json_string(expected_text)})"]
             prop = "isEnabled" if assertion and assertion.type == "enabled" else "isSelected" if assertion and assertion.type == "selected" else "exists"
-            return [*lines, f"XCTAssert{assertion.expected is False and 'False' or 'True'}({target}.{prop})"]
+            expected_false = assertion is not None and assertion.expected is False
+            return [*lines, f"XCTAssert{'False' if expected_false else 'True'}({target}.{prop})"]
     raise ValueError(step.action)
 
 

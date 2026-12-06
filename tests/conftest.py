@@ -51,6 +51,9 @@ def pytest_collection_modifyitems(items):
         elif "e2e" in parts:
             item.add_marker(allure.feature("End-to-end workflows"))
             item.add_marker(allure.severity(allure.severity_level.BLOCKER))
+        elif "security" in parts or item.get_closest_marker("security"):
+            item.add_marker(allure.feature("Security tests"))
+            item.add_marker(allure.severity(allure.severity_level.CRITICAL))
         else:
             item.add_marker(allure.feature("Unit and contract tests"))
             item.add_marker(allure.severity(allure.severity_level.NORMAL))

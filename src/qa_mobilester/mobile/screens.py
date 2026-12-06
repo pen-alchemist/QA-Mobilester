@@ -88,10 +88,13 @@ class DashboardScreen(Screen):
         popup.open()
 
     def backup_project(self) -> None:
+        from .app import safe_filename_stem
+
         project = app().current_project
         if not project:
             return
-        destination = Path(app().user_data_dir) / "exports" / f"{project.name.replace(' ', '_')}-backup.json"
+        stem = safe_filename_stem(project.name, project.id)
+        destination = Path(app().user_data_dir) / "exports" / f"{stem}-backup.json"
         result = app().store.export_recording(project, destination)
         Popup(title="Project backup", content=Label(text=f"Saved without screenshots:\n{result}"), size_hint=(0.9, 0.35)).open()
 
@@ -161,6 +164,9 @@ class ProjectScreen(Screen):
     def change(self, _result: Project) -> None:
         app().save_project()
 
+    def backup_project(self) -> None:
+        app().root.get_screen("dashboard").backup_project()
+
 
 class StepEditorScreen(Screen):
     def on_enter(self) -> None:
@@ -177,7 +183,7 @@ class StepEditorScreen(Screen):
         self.ids.direction.text = step.direction or "up" if step else "up"
         self.ids.duration.text = str(step.duration_ms or 1000) if step else "1000"
         self.ids.assertion.text = step.assertion.type if step and step.assertion else "visible"
-        self.ids.expected.text = str(step.assertion.expected or "") if step and step.assertion else ""
+        self.ids.expected.text = str(step.assertion.expected) if step and step.assertion and step.assertion.expected is not None else ""
         self.ids.mask.text = ";".join(",".join(str(value) for value in region) for region in step.masked_regions) if step else ""
 
     def save_step(self) -> None:
@@ -185,19 +191,26 @@ class StepEditorScreen(Screen):
             action = Action(self.ids.action.text)
             locator_value = self.ids.locator_value.text.strip()
             locator = Locator(LocatorStrategy(self.ids.locator_strategy.text), locator_value) if locator_value else None
+            if locator and locator.strategy == LocatorStrategy.COORDINATES:
+                parts = locator.value.split(",")
+                if len(parts) != 2 or not all(part.strip().isdigit() for part in parts):
+                    raise ValueError("Coordinates must use x,y format")
             alternatives = [Locator(LocatorStrategy.XPATH, self.ids.fallback.text.strip())] if self.ids.fallback.text.strip() else []
             secret_ref = self.ids.secret_ref.text.strip() if self.ids.secret.active else None
+            if self.ids.secret.active and not secret_ref:
+                raise ValueError("Secret reference name is required")
             value = None if secret_ref else self.ids.value.text
             assertion = None
             if action == Action.ASSERT:
-                expected = self.ids.expected.text if self.ids.assertion.text == "text" else self.ids.expected.text.lower() != "false"
+                expected = self.ids.expected.text if self.ids.assertion.text == "text" else self.ids.expected.text.strip().lower() != "false"
                 assertion = Assertion(self.ids.assertion.text, expected)
             regions = []
             if self.ids.mask.text.strip():
                 regions = [tuple(int(value.strip()) for value in region.split(",")) for region in self.ids.mask.text.split(";")]
                 if any(len(region) != 4 for region in regions):
                     raise ValueError("Each mask region must use x,y,width,height")
-            step = Step.create(action, locator=locator, alternatives=alternatives, value=value, secret_ref=secret_ref, direction=self.ids.direction.text, duration_ms=int(self.ids.duration.text or 1000), assertion=assertion, masked_regions=regions, metadata={"platform": app().current_project.platform.value})
+            metadata = {"platform": app().current_project.platform.value} if app().current_project else {}
+            step = Step.create(action, locator=locator, alternatives=alternatives, value=value, secret_ref=secret_ref, direction=self.ids.direction.text, duration_ms=int(self.ids.duration.text or 1000), assertion=assertion, masked_regions=regions, metadata=metadata)
             if action in {Action.TAP, Action.ENTER_TEXT, Action.ASSERT} and not locator:
                 raise ValueError("This action requires an element locator")
             if app().record_mode:

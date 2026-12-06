@@ -37,7 +37,7 @@ def export_project(project: Project, target: ExportTarget) -> ExportResult:
     warnings = compatibility_for(project.platform, target)
     for step in project.steps:
         if step.enabled:
-            warnings.extend(step_compatibility(target, step))
+            warnings.extend(step_compatibility(target, step, project.platform))
     project = resolve_variables(project)
     match target:
         case "maestro-yaml":

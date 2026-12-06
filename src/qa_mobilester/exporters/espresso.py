@@ -30,7 +30,7 @@ def command(step: Step, kotlin: bool) -> list[str]:
             return [f"launchApp(){end}"]
         case "tap":
             if step.locator and step.locator.strategy.value == "coordinates":
-                x, y = [part.strip() for part in step.locator.value.split(",")]
+                x, y = [int(part.strip()) for part in step.locator.value.split(",")]
                 return [f"UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click({x}, {y}){end}"]
             if step.locator and step.locator.strategy.value == "xpath":
                 return [f"throw {'AssertionError' if kotlin else 'new AssertionError'}(\"XPath requires an Appium export\"){end}"]
@@ -47,8 +47,10 @@ def command(step: Step, kotlin: bool) -> list[str]:
             return [f"waitFor({'{' if kotlin else '() ->'} {target}.check(matches(isDisplayed())){'}' if kotlin else ''}){end}"] if step.locator else [f"SystemClock.sleep({step.duration_ms or 1000}){end}"]
         case "assert":
             assertion = step.assertion
-            expected = json_string(str(assertion.expected or step.value or "")) if assertion else '""'
+            expected = json_string(str(assertion.expected if assertion.expected is not None else (step.value or ""))) if assertion else '""'
             matcher = f"withText({expected})" if assertion and assertion.type == "text" else "isEnabled()" if assertion and assertion.type == "enabled" else "isSelected()" if assertion and assertion.type == "selected" else "isDisplayed()"
+            if assertion and assertion.type != "text" and assertion.expected is False:
+                matcher = f"org.hamcrest.CoreMatchers.not({matcher})"
             return [f"{target}.check(matches({matcher})){end}"]
     raise ValueError(step.action)
 

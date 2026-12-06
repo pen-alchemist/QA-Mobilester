@@ -1,7 +1,11 @@
+import pytest
+
 from qa_mobilester.examples import REGRESSION_SCENARIOS, representative_project
 from qa_mobilester.exporters import export_project
 from qa_mobilester.locators import locator_candidates, locator_score
 from qa_mobilester.model import Locator, LocatorStrategy, Platform
+
+pytestmark = pytest.mark.unit
 
 
 def test_twenty_representative_regression_scenarios():

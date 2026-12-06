@@ -10,12 +10,12 @@ def java_by(strategy: str, value: str) -> str:
     return f"{method}({json_string(value)})"
 
 
-def java_command(step: Step, index: int) -> list[str]:
+def java_command(step: Step, index: int, app_id: str = "application") -> list[str]:
     locators = ", ".join(java_by(*locator) for locator in candidates(step))
     element = f"element{index}"
     match step.action.value:
         case "launch":
-            return [f"driver.executeScript(\"mobile: activateApp\", Map.of(\"appId\", {json_string(step.value or 'application')}));"]
+            return [f"driver.executeScript(\"mobile: activateApp\", Map.of(\"appId\", {json_string(step.value or app_id)}));"]
         case "tap":
             if step.locator and step.locator.strategy.value == "coordinates":
                 x, y = [int(value.strip()) for value in step.locator.value.split(",")]
@@ -34,17 +34,19 @@ def java_command(step: Step, index: int) -> list[str]:
             assertion = step.assertion
             lines = [f"WebElement {element} = waitFor(new By[]{{{locators}}});"]
             if assertion and assertion.type == "text":
-                lines.append(f"Assertions.assertEquals({json_string(str(assertion.expected or step.value or ''))}, {element}.getText());")
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                lines.append(f"Assertions.assertEquals({json_string(expected_text)}, {element}.getText());")
             else:
                 method = {"enabled": "isEnabled", "selected": "isSelected"}.get(assertion.type if assertion else "visible", "isDisplayed")
-                lines.append(f"Assertions.assertTrue({element}.{method}());")
+                assert_fn = "assertFalse" if assertion and assertion.expected is False else "assertTrue"
+                lines.append(f"Assertions.{assert_fn}({element}.{method}());")
             return lines
     raise ValueError(step.action)
 
 
 def export_appium_java(project: Project) -> dict[str, str]:
     name = class_name(project.name)
-    body = "\n".join(f"        {line}" for index, step in enumerate(enabled_steps(project)) for line in java_command(step, index))
+    body = "\n".join(f"        {line}" for index, step in enumerate(enabled_steps(project)) for line in java_command(step, index, project.application_id))
     source = f'''import io.appium.java_client.AppiumBy;
 import io.appium.java_client.AppiumDriver;
 import io.appium.java_client.android.AndroidDriver;
@@ -150,12 +152,12 @@ def csharp_by(strategy: str, value: str) -> str:
     return f"{method}({json_string(value)})"
 
 
-def csharp_command(step: Step, index: int) -> list[str]:
+def csharp_command(step: Step, index: int, app_id: str = "application") -> list[str]:
     locators = ", ".join(csharp_by(*locator) for locator in candidates(step))
     element = f"element{index}"
     match step.action.value:
         case "launch":
-            return [f"Driver.ExecuteScript(\"mobile: activateApp\", new Dictionary<string, object> {{ [\"appId\"] = {json_string(step.value or 'application')} }});"]
+            return [f"Driver.ExecuteScript(\"mobile: activateApp\", new Dictionary<string, object> {{ [\"appId\"] = {json_string(step.value or app_id)} }});"]
         case "tap":
             if step.locator and step.locator.strategy.value == "coordinates":
                 x, y = [int(value.strip()) for value in step.locator.value.split(",")]
@@ -174,17 +176,19 @@ def csharp_command(step: Step, index: int) -> list[str]:
             assertion = step.assertion
             lines = [f"var {element} = WaitFor(new By[] {{ {locators} }});"]
             if assertion and assertion.type == "text":
-                lines.append(f"Assert.That({element}.Text, Is.EqualTo({json_string(str(assertion.expected or step.value or ''))}));")
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                lines.append(f"Assert.That({element}.Text, Is.EqualTo({json_string(expected_text)}));")
             else:
                 method = {"enabled": "Enabled", "selected": "Selected"}.get(assertion.type if assertion else "visible", "Displayed")
-                lines.append(f"Assert.That({element}.{method}, Is.True);")
+                constraint = "Is.False" if assertion and assertion.expected is False else "Is.True"
+                lines.append(f"Assert.That({element}.{method}, {constraint});")
             return lines
     raise ValueError(step.action)
 
 
 def export_appium_csharp(project: Project) -> dict[str, str]:
     name = class_name(project.name)
-    body = "\n".join(f"        {line}" for index, step in enumerate(enabled_steps(project)) for line in csharp_command(step, index))
+    body = "\n".join(f"        {line}" for index, step in enumerate(enabled_steps(project)) for line in csharp_command(step, index, project.application_id))
     source = f'''using System;
 using System.Collections.Generic;
 using System.Linq;

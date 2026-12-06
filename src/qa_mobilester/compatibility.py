@@ -37,7 +37,7 @@ def compatibility_for(platform: Platform, target: ExportTarget) -> list[dict[str
     return issues
 
 
-def step_compatibility(target: ExportTarget, step: Step) -> list[dict[str, str | None]]:
+def step_compatibility(target: ExportTarget, step: Step, platform: Platform | None = None) -> list[dict[str, str | None]]:
     issues = locator_issues(step)
     framework = EXPORT_TARGETS[target][0]
     if step.locator:
@@ -50,6 +50,7 @@ def step_compatibility(target: ExportTarget, step: Step) -> list[dict[str, str |
             issues.append({"severity": "error", "step_id": step.id, "message": f"{framework} does not faithfully support XPath; choose a semantic locator"})
     if step.assertion and step.assertion.type in {"enabled", "selected"} and framework in {"maestro", "detox"}:
         issues.append({"severity": "error", "step_id": step.id, "message": f"{framework} has no portable {step.assertion.type} assertion"})
-    if step.action == "back" and framework == "detox" and step.metadata.get("platform") == "ios":
+    step_platform = step.metadata.get("platform") or (platform.value if platform else None)
+    if step.action == "back" and framework == "detox" and step_platform == "ios":
         issues.append({"severity": "error", "step_id": step.id, "message": "Detox pressBack is Android-only; use a navigation control on iOS"})
     return issues

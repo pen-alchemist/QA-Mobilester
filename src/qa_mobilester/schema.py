@@ -46,7 +46,7 @@ def migrate_project(data: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Project data must be an object")
     result = dict(data)
     version = result.get("schemaVersion", result.get("schema_version", 0))
-    if not isinstance(version, int):
+    if not isinstance(version, int) or isinstance(version, bool):
         raise ValueError("Project schema version must be an integer")
     if version > CURRENT_SCHEMA_VERSION:
         raise ValueError(f"Project schema {version} is newer than supported schema {CURRENT_SCHEMA_VERSION}")
@@ -54,31 +54,68 @@ def migrate_project(data: dict[str, Any]) -> dict[str, Any]:
         result["schemaVersion"] = 1
         result.setdefault("variables", {})
         result.setdefault("secretRefs", [])
-        for step in result.get("steps", []):
-            if step.get("action") == "text":
-                step["action"] = "enterText"
-            if step.get("action") == "navigationBack":
-                step["action"] = "back"
-            step.setdefault("enabled", True)
+        steps = result.get("steps", [])
+        if isinstance(steps, list):
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                if step.get("action") == "text":
+                    step["action"] = "enterText"
+                if step.get("action") == "navigationBack":
+                    step["action"] = "back"
+                step.setdefault("enabled", True)
     result["schemaVersion"] = CURRENT_SCHEMA_VERSION
     return result
 
 
 def locator_from_dict(raw: dict[str, Any]) -> Locator:
+    if not isinstance(raw, dict):
+        raise ValueError("Locator must be an object")
     values = {to_snake(key): value for key, value in raw.items()}
+    unknown = set(values) - {"strategy", "value", "confidence"}
+    if unknown:
+        raise ValueError(f"Unknown locator field(s): {', '.join(sorted(unknown))}")
+    if "strategy" not in values or "value" not in values:
+        raise ValueError("Locator requires strategy and value")
     values["strategy"] = LocatorStrategy(values["strategy"])
     return Locator(**values)
 
 
 def step_from_dict(raw: dict[str, Any]) -> Step:
+    if not isinstance(raw, dict):
+        raise ValueError("Step must be an object")
     values = {to_snake(key): value for key, value in raw.items()}
+    allowed = {
+        "id", "action", "enabled", "name", "locator", "alternatives", "value",
+        "secret_ref", "direction", "duration_ms", "timeout_ms", "distance",
+        "assertion", "screenshot", "masked_regions", "metadata",
+    }
+    unknown = set(values) - allowed
+    if unknown:
+        raise ValueError(f"Unknown step field(s): {', '.join(sorted(unknown))}")
+    if not isinstance(values.get("id"), str) or not values["id"]:
+        raise ValueError("Step id must be a non-empty string")
+    if "action" not in values:
+        raise ValueError("Step action is required")
     values["action"] = Action(values["action"])
-    if values.get("locator"):
+    if values.get("locator") is not None:
         values["locator"] = locator_from_dict(values["locator"])
-    values["alternatives"] = [locator_from_dict(item) for item in values.get("alternatives", [])]
-    values["masked_regions"] = [tuple(region) for region in values.get("masked_regions", [])]
-    if values.get("assertion"):
-        values["assertion"] = Assertion(**values["assertion"])
+    alternatives = values.get("alternatives", [])
+    if not isinstance(alternatives, list):
+        raise ValueError("Step alternatives must be a list")
+    values["alternatives"] = [locator_from_dict(item) for item in alternatives]
+    masked = values.get("masked_regions", [])
+    if not isinstance(masked, list):
+        raise ValueError("Step maskedRegions must be a list")
+    values["masked_regions"] = [tuple(region) for region in masked]
+    if values.get("assertion") is not None:
+        assertion_raw = values["assertion"]
+        if not isinstance(assertion_raw, dict):
+            raise ValueError("Step assertion must be an object")
+        assertion_values = {to_snake(key): value for key, value in assertion_raw.items()}
+        if set(assertion_values) - {"type", "expected", "timeout_ms"} or "type" not in assertion_values:
+            raise ValueError("Invalid assertion configuration")
+        values["assertion"] = Assertion(**assertion_values)
     return Step(**values)
 
 
@@ -127,11 +164,12 @@ def validate_project(data: dict[str, Any]) -> list[tuple[str, str]]:
             issues.append((path, "Expected an object"))
             continue
         identifier = step.get("id")
-        if not identifier:
+        if not isinstance(identifier, str) or not identifier:
             issues.append((f"{path}.id", "Required string"))
         elif identifier in identifiers:
             issues.append((f"{path}.id", "Step IDs must be unique"))
-        identifiers.add(identifier)
+        else:
+            identifiers.add(identifier)
         try:
             action = Action(step.get("action"))
         except ValueError:
@@ -141,7 +179,11 @@ def validate_project(data: dict[str, Any]) -> list[tuple[str, str]]:
             issues.append((f"{path}.enabled", "Required boolean"))
         if action in {Action.TAP, Action.ENTER_TEXT, Action.ASSERT} and not step.get("locator"):
             issues.append((f"{path}.locator", f"{action.value} requires a locator"))
-        for locator_data in [step.get("locator"), *step.get("alternatives", [])]:
+        alternatives = step.get("alternatives", [])
+        if not isinstance(alternatives, list):
+            issues.append((f"{path}.alternatives", "Expected an array"))
+            alternatives = []
+        for locator_data in [step.get("locator"), *alternatives]:
             if not locator_data:
                 continue
             try:

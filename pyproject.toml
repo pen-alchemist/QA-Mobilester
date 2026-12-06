@@ -43,8 +43,13 @@ addopts = "-q --strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
+  "unit: fast isolated unit and domain contract tests",
+  "integration: component integration and protocol contract tests",
   "mobile: real-device Appium tests (requires QA_MOBILESTER_DEVICE=1)",
-  "e2e: end-to-end bridge and device tests (requires QA_MOBILESTER_DEVICE=1)",
+  "e2e: end-to-end bridge and workflow tests",
+  "security: static and dynamic security autotests for local testing",
+  "static_security: static application security testing (SAST) with or without external tools",
+  "dynamic_security: dynamic/runtime security testing (DAST, crypto, injection, fuzzing)",
 ]
 
 [tool.coverage.run]
@@ -64,5 +69,9 @@ line-length = 110
 extend-exclude = ["artifacts", "build", "dist"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "S"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"scripts/**" = ["S101"]

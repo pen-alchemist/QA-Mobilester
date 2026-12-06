@@ -97,11 +97,13 @@ Each ZIP/directory export contains runnable source, dependency files, commands, 
 
 The suite separates fast deterministic checks from hardware-dependent validation:
 
-| Layer | Location | What it verifies |
+| Layer | Location / Marker | What it verifies |
 | --- | --- | --- |
-| Unit & contract | `tests/test_*.py` | Models, schema migration, editing, encryption, exporters, Appium protocol, client errors |
-| Mobile / Appium | `tests/mobile/` | Real Android login, alerts, delayed content, and scrolling |
-| End to end | `tests/e2e/` | Authenticated bridge → Appium session → action replay → assertions |
+| Unit & contract | `tests/test_schema_editor.py`, `test_storage.py`, `test_privacy.py`, `test_exporters.py`, `test_client_cli.py`, `test_regression.py` (`-m unit`) | Models, descriptions, schema migration & validation, editing, encryption, bridge security tokens, exporters, CLI |
+| Integration & UI | `tests/test_appium_actions.py`, `test_bridge.py`, `test_mobile_ui.py`, `tests/mobile/test_android_page_contract.py` (`-m integration`) | Appium WebDriver adapter, FastAPI bridge, `BridgeClient` → ASGI → Appium integration, Kivy workspace screens, Android page-object contracts |
+| Security (SAST & DAST) | `tests/security/` (`-m security`, `static_security`, `dynamic_security`) | Tool-free AST SAST, Ruff `S` security rules, optional external tools (`bandit`, `pip-audit`, `semgrep`), manifest audits, bridge auth/input DAST, AES-GCM AAD/tampering, path traversal, code-injection neutralization, secret redaction |
+| Mobile / Appium | `tests/mobile/test_android_appium.py` (`-m mobile`) | Real Android login, validation alerts, form submission, delayed content, and scrolling |
+| End to end | `tests/e2e/` (`-m e2e`) | Local stateful E2E bridge → Appium → storage → export flows, plus real-device Android workflows (`QA_MOBILESTER_DEVICE=1`) |
 
 The reusable framework in `tests/framework/` provides Android page objects and a bridge workflow client. Shared fixtures in `tests/conftest.py` manage credentials, device configuration, authentication, drivers, and representative projects. Tests are plain Python functions, so adding a scenario only requires a function and the fixtures it needs.
 
@@ -112,7 +114,13 @@ python -m pytest --cov=qa_mobilester --cov-report=term-missing
 python -m ruff check .
 ```
 
-Device tests are opt-in and skipped during normal local/CI runs.
+Run static and dynamic security autotests locally (works with or without optional external security scanners installed):
+
+```bash
+python -m pytest -m security -v
+```
+
+Real-device tests (`QA_MOBILESTER_DEVICE=1`) are opt-in and skipped during normal local/CI runs.
 
 ### Allure reports
 

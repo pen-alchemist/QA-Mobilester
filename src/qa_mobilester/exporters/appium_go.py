@@ -5,12 +5,12 @@ from .appium import candidates
 from .common import enabled_steps, environment_name, json_string
 
 
-def go_command(step: Step, index: int) -> list[str]:
+def go_command(step: Step, index: int, app_id: str = "application") -> list[str]:
     locators = ", ".join(f"locator{{using: {json_string(strategy)}, value: {json_string(value)}}}" for strategy, value in candidates(step))
     element = f"element{index}"
     match step.action.value:
         case "launch":
-            return [f"must(t, client.post(\"/appium/device/activate_app\", map[string]any{{\"appId\": {json_string(step.value or 'application')}}}, nil))"]
+            return [f"must(t, client.post(\"/appium/device/activate_app\", map[string]any{{\"appId\": {json_string(step.value or app_id)}}}, nil))"]
         case "tap":
             if step.locator and step.locator.strategy.value == "coordinates":
                 x, y = [int(value.strip()) for value in step.locator.value.split(",")]
@@ -29,10 +29,12 @@ def go_command(step: Step, index: int) -> list[str]:
             assertion = step.assertion
             lines = [f"{element} := mustElement(t, client.find([]locator{{{locators}}}, 10000))"]
             if assertion and assertion.type == "text":
-                lines.extend([f"actual{index}, err := {element}.text()", "must(t, err)", f"if actual{index} != {json_string(str(assertion.expected or step.value or ''))} {{ t.Fatalf(\"unexpected text: %q\", actual{index}) }}"])
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                lines.extend([f"actual{index}, err := {element}.text()", "must(t, err)", f"if actual{index} != {json_string(expected_text)} {{ t.Fatalf(\"unexpected text: %q\", actual{index}) }}"])
             else:
                 method = {"enabled": "enabled", "selected": "selected"}.get(assertion.type if assertion else "visible", "displayed")
-                lines.extend([f"actual{index}, err := {element}.{method}()", "must(t, err)", f"if !actual{index} {{ t.Fatal({json_string('Assertion failed: ' + (assertion.type if assertion else 'visible'))}) }}"])
+                condition = f"actual{index}" if assertion and assertion.expected is False else f"!actual{index}"
+                lines.extend([f"actual{index}, err := {element}.{method}()", "must(t, err)", f"if {condition} {{ t.Fatal({json_string('Assertion failed: ' + (assertion.type if assertion else 'visible'))}) }}"])
             return lines
     raise ValueError(step.action)
 
@@ -169,7 +171,7 @@ def go_map(values: dict[str, object]) -> str:
 
 
 def export_appium_go(project: Project) -> dict[str, str]:
-    body = "\n".join(f"    {line}" for index, step in enumerate(enabled_steps(project)) for line in go_command(step, index))
+    body = "\n".join(f"    {line}" for index, step in enumerate(enabled_steps(project)) for line in go_command(step, index, project.application_id))
     capabilities = {
         "platformName": project.platform.value,
         "appium:automationName": "UiAutomator2" if project.platform == Platform.ANDROID else "XCUITest",

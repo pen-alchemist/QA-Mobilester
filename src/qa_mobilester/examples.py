@@ -24,7 +24,7 @@ def representative_project(platform: Platform = Platform.ANDROID) -> Project:
         Step(id="step_launch", action=Action.LAUNCH, value=project.application_id),
         Step(id="step_login", action=Action.TAP, locator=locator("login_button"), alternatives=[Locator(LocatorStrategy.ROLE_TEXT, "Log in")], timeout_ms=5000),
         Step(id="step_username", action=Action.ENTER_TEXT, locator=locator("username_input"), value="{{USERNAME}}"),
-        Step(id="step_password", action=Action.ENTER_TEXT, locator=locator("password_input"), secret_ref="PASSWORD"),
+        Step(id="step_password", action=Action.ENTER_TEXT, locator=locator("password_input"), secret_ref="PASSWORD"),  # noqa: S106
         Step(id="step_scroll", action=Action.SCROLL, locator=locator("form"), direction="down", distance=300),
         Step(id="step_swipe", action=Action.SWIPE, direction="left", duration_ms=400),
         Step(id="step_back", action=Action.BACK),

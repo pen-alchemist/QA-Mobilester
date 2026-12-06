@@ -42,7 +42,8 @@ def command(step: Step) -> str:
             return f"await waitFor({element}).toBeVisible().withTimeout({step.timeout_ms or 10000});" if step.locator else f"await new Promise(resolve => setTimeout(resolve, {step.duration_ms or 1000}));"
         case "assert":
             if step.assertion and step.assertion.type == "text":
-                return f"await expect({element}).toHaveText({json_string(str(step.assertion.expected or step.value or ''))});"
+                expected_text = str(step.assertion.expected if step.assertion.expected is not None else (step.value or ""))
+                return f"await expect({element}).toHaveText({json_string(expected_text)});"
             if not step.assertion or step.assertion.type == "visible":
                 return f"await expect({element}).toBeVisible();"
             return f"throw new Error({json_string('Unsupported Detox assertion: ' + step.assertion.type)});"

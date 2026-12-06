@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import io
+import re
 import threading
 import zipfile
 from collections.abc import Callable, Coroutine
@@ -25,6 +27,11 @@ from ..model import Project, Step
 from ..privacy import mask_screenshot
 from ..storage import EncryptedProjectStore
 from . import screens  # noqa: F401
+
+
+def safe_filename_stem(name: str, fallback: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", name.strip()).strip("._")
+    return cleaned or fallback
 
 
 class QAMobilesterApp(App):
@@ -167,7 +174,7 @@ class QAMobilesterApp(App):
             for result in results:
                 step = next((item for item in project.steps if item.id == result.get("stepId")), None)
                 if step and result.get("screenshot"):
-                    step.screenshot = result["screenshot"]
+                    step.screenshot = mask_screenshot(result["screenshot"], step.masked_regions)
             self.save_project()
             screen.ids.replay_status.text = "Replay finished" if all(result.get("status") == "passed" for result in results) else "Replay stopped at the failing step"
 
@@ -182,7 +189,8 @@ class QAMobilesterApp(App):
             return None
         exports = Path(self.user_data_dir) / "exports"
         exports.mkdir(parents=True, exist_ok=True)
-        destination = exports / f"{self.current_project.name.replace(' ', '_')}-{self.export_result.target}.zip"
+        stem = safe_filename_stem(self.current_project.name, self.current_project.id)
+        destination = exports / f"{stem}-{self.export_result.target}.zip"
         with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
             for path, contents in self.export_result.files.items():
                 archive.writestr(path, contents)
@@ -205,10 +213,8 @@ class QAMobilesterApp(App):
 
     def on_stop(self) -> None:
         if self.session_id:
-            try:
+            with contextlib.suppress(Exception):
                 asyncio.run(self.bridge().close_session(self.session_id))
-            except Exception:
-                pass
 
 
 def main() -> None:

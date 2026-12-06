@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import pprint
+import re
 
 from ..model import Locator, Platform, Project, Step
 from .common import class_name, enabled_steps, environment_name, json_string, secret_text
@@ -59,10 +60,12 @@ def python_command(step: Step) -> list[str]:
             assertion = step.assertion
             lines = [f"element = wait_for({locators})"]
             if assertion and assertion.type == "text":
-                lines.append(f"assert element.text == {str(assertion.expected or step.value or '')!r}")
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                lines.append(f"assert element.text == {expected_text!r}")
             else:
                 method = {"enabled": "is_enabled", "selected": "is_selected"}.get(assertion.type if assertion else "visible", "is_displayed")
-                lines.append(f"assert element.{method}()")
+                prefix = "not " if assertion and assertion.expected is False else ""
+                lines.append(f"assert {prefix}element.{method}()")
             return lines
     raise ValueError(f"Unsupported action {step.action}")
 
@@ -183,13 +186,15 @@ def wdio_command(step: Step) -> list[str]:
             return [f"await findElement({selectors}, {step.timeout_ms or 10000});"] if step.locator else [f"await driver.pause({step.duration_ms or 1000});"]
         case "assert":
             assertion = step.assertion
-            lines = [f"const element{step.id.replace('-', '_')} = await findElement({selectors});"]
-            variable = f"element{step.id.replace('-', '_')}"
+            variable = f"element{re.sub(r'[^A-Za-z0-9_]', '_', step.id)}"
+            lines = [f"const {variable} = await findElement({selectors});"]
             if assertion and assertion.type == "text":
-                lines.append(f"assert.equal(await {variable}.getText(), {json_string(str(assertion.expected or step.value or ''))});")
+                expected_text = str(assertion.expected if assertion.expected is not None else (step.value or ""))
+                lines.append(f"assert.equal(await {variable}.getText(), {json_string(expected_text)});")
             else:
                 method = {"enabled": "isEnabled", "selected": "isSelected"}.get(assertion.type if assertion else "visible", "isDisplayed")
-                lines.append(f"assert.ok(await {variable}.{method}());")
+                check = f"!(await {variable}.{method}())" if assertion and assertion.expected is False else f"await {variable}.{method}()"
+                lines.append(f"assert.ok({check});")
             return lines
     raise ValueError(f"Unsupported action {step.action}")
 

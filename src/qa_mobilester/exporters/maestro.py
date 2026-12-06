@@ -38,7 +38,8 @@ def command(step: Step) -> list[str]:
             return [f"- extendedWaitUntil:\n    visible:\n      {element}\n    timeout: {step.timeout_ms or 10000}"] if step.locator else [f"- wait: {step.duration_ms or 1000}"]
         case "assert":
             if step.assertion and step.assertion.type == "text":
-                return [f"- assertVisible:\n    text: {json_string(str(step.assertion.expected or step.value or ''))}"]
+                expected_text = str(step.assertion.expected if step.assertion.expected is not None else (step.value or ""))
+                return [f"- assertVisible:\n    text: {json_string(expected_text)}"]
             if not step.assertion or step.assertion.type == "visible":
                 return [f"- assertVisible:\n    {element}"]
             return [f"- assertTrue: true == false # Unsupported {step.assertion.type} assertion; replace before running"]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 import time
@@ -197,6 +198,14 @@ class AppiumAdapter:
         raise AppiumError(f"Element {last_error} after {timeout}ms; tried {len(locator_candidates(step))} locator(s)")
 
     @staticmethod
+    def _xpath_literal(value: str) -> str:
+        if '"' not in value:
+            return f'"{value}"'
+        if "'" not in value:
+            return f"'{value}'"
+        return "concat(" + ", \"'\", ".join(f"'{part}'" for part in value.split("'")) + ")"
+
+    @staticmethod
     def _webdriver_locator(strategy: str, value: str) -> tuple[str, str]:
         if strategy in {"accessibilityId", "semanticId"}:
             return "accessibility id", value
@@ -204,8 +213,8 @@ class AppiumAdapter:
             return "id", value
         if strategy in {"xpath", "roleText"}:
             if strategy == "roleText":
-                escaped = value.replace('"', '\\"')
-                value = f'//*[@text="{escaped}" or @label="{escaped}" or @content-desc="{escaped}"]'
+                literal = AppiumAdapter._xpath_literal(value)
+                value = f"//*[@text={literal} or @label={literal} or @content-desc={literal}]"
             return "xpath", value
         raise AppiumError("Coordinates do not support element lookup")
 
@@ -237,19 +246,26 @@ class AppiumAdapter:
     async def devices(self, appium_url: str) -> dict[str, Any]:
         devices: list[dict[str, str]] = []
         adb = shutil.which("adb")
-        if not adb and os.environ.get("ANDROID_HOME"):
-            candidate = Path(os.environ["ANDROID_HOME"]) / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
+        sdk_root = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+        if not adb and sdk_root:
+            candidate = Path(sdk_root) / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
             adb = str(candidate) if candidate.exists() else None
         if adb:
+            process = None
             try:
                 process = await asyncio.create_subprocess_exec(str(adb), "devices", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                 stdout, _ = await asyncio.wait_for(process.communicate(), timeout=5)
                 if process.returncode == 0:
-                    for line in stdout.decode().splitlines()[1:]:
+                    for line in stdout.decode("utf-8", errors="replace").splitlines()[1:]:
                         parts = line.split()
                         if len(parts) == 2 and parts[1] == "device":
                             devices.append({"id": parts[0], "platform": "android", "status": "available"})
-            except (OSError, TimeoutError):
+            except TimeoutError:
+                if process is not None:
+                    with contextlib.suppress(OSError, ProcessLookupError):
+                        process.kill()
+                        await process.wait()
+            except OSError:
                 pass
         try:
             status = await self._send(appium_url, "GET", "/status")

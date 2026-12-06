@@ -1,8 +1,15 @@
+import asyncio
+import os
+import shutil
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
 from qa_mobilester.bridge.appium import AppiumAdapter, AppiumError
 from qa_mobilester.model import Action, Assertion, Locator, LocatorStrategy, Platform, Step
+
+pytestmark = pytest.mark.integration
 
 
 def handler(request: httpx.Request) -> httpx.Response:
@@ -102,6 +109,78 @@ async def test_session_errors_and_recovery():
 
 
 @pytest.mark.asyncio
+async def test_session_creation_and_recovery_edge_failures():
+    # Missing sessionId during create_session
+    no_sid = AppiumAdapter(transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"value": {}})))
+    with pytest.raises(AppiumError, match="did not return a session ID"):
+        await no_sid.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
+
+    # Missing sessionId during _recover
+    count = 0
+
+    def recover_empty(request: httpx.Request) -> httpx.Response:
+        nonlocal count
+        if request.url.path == "/session":
+            count += 1
+            return httpx.Response(200, json={"value": {"sessionId": "r1"} if count == 1 else {}})
+        return httpx.Response(404, json={"value": {"error": "invalid session id", "message": "gone"}})
+
+    adapter = AppiumAdapter(transport=httpx.MockTransport(recover_empty))
+    session = await adapter.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
+    with pytest.raises(AppiumError, match="recovery failed"):
+        await adapter.execute(session.id, Step.create(Action.BACK))
+
+    # Recovery succeeds, but re-executed command fails and screenshot fails too
+    def recover_then_fail(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/session":
+            return httpx.Response(200, json={"value": {"sessionId": "r2"}})
+        if request.url.path.endswith("/back") and "r1" in request.url.path:
+            return httpx.Response(404, json={"value": {"error": "invalid session id", "message": "gone"}})
+        if request.url.path.endswith("/back") and "r2" in request.url.path:
+            return httpx.Response(500, json={"value": {"message": "device error"}})
+        if request.url.path.endswith("/screenshot"):
+            return httpx.Response(500, json={"value": {"message": "no screen"}})
+        return handler(request)
+
+    adapter2 = AppiumAdapter(transport=httpx.MockTransport(recover_then_fail))
+    s2 = await adapter2.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
+    s2.appium_session = "r1"
+    failed = await adapter2.execute(s2.id, Step.create(Action.BACK))
+    assert failed["status"] == "failed"
+    assert "Appium 500: device error" in failed["detail"]
+    assert failed["screenshot"] is None
+
+
+@pytest.mark.asyncio
+async def test_fallback_locator_invalid_swipe_and_unsupported_action():
+    def fallback_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/elements"):
+            payload = request.read().decode("utf-8")
+            if "primary" in payload:
+                return httpx.Response(500, json={"value": {"message": "bad selector"}})
+            return httpx.Response(200, json={"value": [{"ELEMENT": "fallback-el"}]})
+        return handler(request)
+
+    adapter = AppiumAdapter(timeout=1, transport=httpx.MockTransport(fallback_handler))
+    session = await adapter.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
+    step = Step.create(
+        Action.TAP,
+        locator=Locator(LocatorStrategy.ACCESSIBILITY_ID, "primary"),
+        alternatives=[Locator(LocatorStrategy.RESOURCE_ID, "secondary")],
+        timeout_ms=200,
+    )
+    assert (await adapter.execute(session.id, step))["status"] == "passed"
+
+    bad_swipe = await adapter.execute(session.id, Step.create(Action.SWIPE, direction="diagonal"))
+    assert bad_swipe["status"] == "failed"
+    assert "Unknown swipe direction" in bad_swipe["detail"]
+
+    unsupported = await adapter.execute(session.id, SimpleNamespace(id="s_bad", action="unknown", locator=None))  # type: ignore[arg-type]
+    assert unsupported["status"] == "failed"
+    assert "Unsupported action" in unsupported["detail"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("application", "platform", "message"),
     [({}, Platform.ANDROID, "packageName"), ({}, Platform.IOS, "bundleId")],
@@ -113,7 +192,10 @@ async def test_application_identifiers_are_required(application, platform, messa
 
 
 @pytest.mark.asyncio
-async def test_protocol_and_transport_errors_are_normalized():
+async def test_protocol_and_transport_errors_are_normalized(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda _cmd: None)
+    monkeypatch.delenv("ANDROID_HOME", raising=False)
+
     adapter = AppiumAdapter(transport=httpx.MockTransport(lambda request: httpx.Response(200, text="not-json")))
     with pytest.raises(AppiumError, match="non-JSON"):
         await adapter.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
@@ -129,8 +211,75 @@ async def test_protocol_and_transport_errors_are_normalized():
 
 
 @pytest.mark.asyncio
+async def test_devices_discovers_adb_via_android_home_and_handles_timeouts(monkeypatch, tmp_path):
+    monkeypatch.setattr(shutil, "which", lambda _cmd: None)
+    monkeypatch.setenv("ANDROID_HOME", str(tmp_path))
+    platform_tools = tmp_path / "platform-tools"
+    platform_tools.mkdir()
+    adb_path = platform_tools / ("adb.exe" if os.name == "nt" else "adb")
+    adb_path.write_text("", encoding="utf-8")
+
+    class FakeProcess:
+        def __init__(self, stdout=b"", returncode=0, raise_timeout=False):
+            self._stdout = stdout
+            self.returncode = returncode
+            self._raise_timeout = raise_timeout
+            self.killed = False
+            self.waited = False
+
+        async def communicate(self):
+            if self._raise_timeout:
+                raise TimeoutError("adb hung")
+            return self._stdout, b""
+
+        def kill(self):
+            self.killed = True
+
+        async def wait(self):
+            self.waited = True
+
+    async def fake_exec_ok(*_args, **_kwargs):
+        return FakeProcess(b"List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\n", 0)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec_ok)
+    adapter = AppiumAdapter(transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"value": {"ready": True, "message": "Appium ready"}})))
+    result = await adapter.devices("http://appium")
+    assert result["devices"] == [{"id": "emulator-5554", "platform": "android", "status": "available"}]
+    assert result["appium"] == {"ready": True, "detail": "Appium ready"}
+
+    hung_proc = FakeProcess(raise_timeout=True)
+
+    async def fake_exec_timeout(*_args, **_kwargs):
+        return hung_proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec_timeout)
+    timed_out = await adapter.devices("http://appium")
+    assert timed_out["devices"] == []
+    assert hung_proc.killed is True
+    assert hung_proc.waited is True
+
+    async def fake_exec_oserror(*_args, **_kwargs):
+        raise OSError("cannot spawn")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec_oserror)
+    errored = await adapter.devices("http://appium")
+    assert errored["devices"] == []
+
+
+@pytest.mark.asyncio
 async def test_find_retries_and_reports_missing_element():
-    adapter = AppiumAdapter(timeout=1, transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"value": {"sessionId": "one"}} if request.url.path == "/session" else {"value": []})))
+    # First return an element payload missing ELEMENT id, then empty, until timeout
+    adapter = AppiumAdapter(
+        timeout=1,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={"value": {"sessionId": "one"}}
+                if request.url.path == "/session"
+                else {"value": [{"unexpected": "id"}]},
+            )
+        ),
+    )
     session = await adapter.create_session(Platform.ANDROID, {"packageName": "com.fixture"}, appium_url="http://appium")
     result = await adapter.execute(session.id, Step.create(Action.TAP, locator=locator(), timeout_ms=1))
     assert result["status"] == "failed"
@@ -150,6 +299,17 @@ def test_webdriver_locator_strategies(strategy, using):
     assert AppiumAdapter._webdriver_locator(strategy.value, "target")[0] == using
 
 
+def test_role_text_escapes_quotes_with_valid_xpath():
+    _, double_only = AppiumAdapter._webdriver_locator("roleText", 'Say "Hi"')
+    assert '\\"' not in double_only
+    assert "'Say \"Hi\"'" in double_only
+
+    _, mixed = AppiumAdapter._webdriver_locator("roleText", "Bob's \"Menu\"")
+    assert '\\"' not in mixed
+    assert "concat(" in mixed
+
+
 def test_coordinates_cannot_be_used_for_element_lookup():
     with pytest.raises(AppiumError, match="Coordinates"):
         AppiumAdapter._webdriver_locator("coordinates", "1,2")
+

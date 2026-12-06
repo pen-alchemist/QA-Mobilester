@@ -49,3 +49,14 @@ class AndroidFixturePage:
             AppiumBy.ANDROID_UIAUTOMATOR,
             f'new UiScrollable(new UiSelector().scrollable(true)).scrollTextIntoView("{text}")',
         )
+
+    @allure.step("Submit the fixture form")
+    def submit(self):
+        self.accessibility("submit_button").click()
+
+    def is_submit_enabled(self) -> bool:
+        return self.accessibility("submit_button").is_enabled()
+
+    @allure.step("Navigate back on Android")
+    def tap_back(self):
+        self.driver.back()

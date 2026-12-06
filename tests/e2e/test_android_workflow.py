@@ -72,3 +72,58 @@ def test_record_replay_login_workflow(
             assertion=Assertion("text", "Welcome"),
         )
     )
+
+
+@allure.title("Empty credentials trigger validation dialog through the host bridge")
+def test_invalid_login_alert_workflow(
+    bridge_flow,
+    appium_url,
+    android_device_name,
+    android_udid,
+):
+    bridge_flow.start_android_session(appium_url, android_device_name, android_udid)
+    bridge_flow.execute(Step.create(Action.TAP, locator=accessibility("login_button")))
+    bridge_flow.execute(
+        Step.create(
+            Action.ASSERT,
+            locator=Locator(LocatorStrategy.RESOURCE_ID, "android:id/message"),
+            assertion=Assertion("text", "Enter credentials", timeout_ms=10000),
+        )
+    )
+    bridge_flow.execute(
+        Step.create(Action.TAP, locator=Locator(LocatorStrategy.RESOURCE_ID, "android:id/button1"))
+    )
+    bridge_flow.execute(
+        Step.create(
+            Action.ASSERT,
+            locator=accessibility("status_label"),
+            assertion=Assertion("text", "Enter credentials"),
+        )
+    )
+
+
+@allure.title("Delayed content, scroll, and submit actions succeed through the host bridge")
+def test_delayed_content_scroll_and_submit_workflow(
+    bridge_flow,
+    appium_url,
+    android_device_name,
+    android_udid,
+):
+    bridge_flow.start_android_session(appium_url, android_device_name, android_udid)
+    bridge_flow.execute(Step.create(Action.TAP, locator=Locator(LocatorStrategy.ROLE_TEXT, "Load delayed content")))
+    bridge_flow.execute(
+        Step.create(
+            Action.ASSERT,
+            locator=accessibility("status_label"),
+            assertion=Assertion("text", "Delayed content ready", timeout_ms=10000),
+        )
+    )
+    bridge_flow.execute(Step.create(Action.SCROLL, direction="down"))
+    bridge_flow.execute(Step.create(Action.TAP, locator=accessibility("submit_button")))
+    bridge_flow.execute(
+        Step.create(
+            Action.ASSERT,
+            locator=accessibility("status_label"),
+            assertion=Assertion("text", "Submitted"),
+        )
+    )

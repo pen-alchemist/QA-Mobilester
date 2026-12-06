@@ -35,23 +35,23 @@ class BridgeFlow:
         self.session = response.json()["id"]
         return self.session
 
-    @allure.step("Execute {step.action} step through the bridge")
     def execute(self, step: Step, secrets: dict[str, str] | None = None) -> dict[str, Any]:
-        assert self.session is not None, "Start a session before executing steps"
-        response = self.client.post(
-            f"/v1/sessions/{self.session}/actions",
-            headers=self.headers,
-            json={"step": step_to_dict(step), "secrets": secrets or {}},
-        )
-        assert response.status_code == 200, response.text
-        result = response.json()
-        allure.attach(
-            json.dumps(result, indent=2),
-            name=f"Step result: {step.action}",
-            attachment_type=allure.attachment_type.JSON,
-        )
-        assert result["status"] == "passed", result["detail"]
-        return result
+        with allure.step(f"Execute {step.action} step through the bridge"):
+            assert self.session is not None, "Start a session before executing steps"
+            response = self.client.post(
+                f"/v1/sessions/{self.session}/actions",
+                headers=self.headers,
+                json={"step": step_to_dict(step), "secrets": secrets or {}},
+            )
+            assert response.status_code == 200, response.text
+            result = response.json()
+            allure.attach(
+                json.dumps(result, indent=2),
+                name=f"Step result: {step.action}",
+                attachment_type=allure.attachment_type.JSON,
+            )
+            assert result["status"] == "passed", result["detail"]
+            return result
 
     @allure.step("Close the Appium session")
     def close(self):
